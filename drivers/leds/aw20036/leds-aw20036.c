@@ -30,6 +30,8 @@
 #include <linux/poll.h>
 #include <asm/uaccess.h>
 #include <linux/leds.h>
+#include <linux/sched/signal.h>
+#include <linux/pid.h>
 #include "leds-aw20036.h"
 #include "leds-aw20036-reg.h"
 /******************************************************
@@ -142,6 +144,8 @@ static int aw20036_i2c_write_block(struct aw20036 *aw20036,
 	while (cnt < AW_I2C_RETRIES) {
 		ret =
 		    i2c_transfer(aw20036->i2c->adapter, &msg, 1);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret >= 0 && ret != 1)
+			ret = -EIO;
 		if (ret < 0) {
 			pr_err("%s: i2c_write cnt=%d error=%d\n", __func__, cnt,
 			       ret);
@@ -486,46 +490,90 @@ static int aw20036_hw_off(struct aw20036 *aw20036)
  ******************************************************/
 static int aw20036_led_init(struct aw20036 *aw20036)
 {
+	int ret;
+
 	pr_info("%s: enter\n", __func__);
 
-	aw20036_reg_page_cfg(aw20036, AW20036_REG_PAGE0);
-	aw20036_i2c_write(aw20036, 0x02, 0x01);
+	ret = aw20036_reg_page_cfg(aw20036, AW20036_REG_PAGE0);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
+	ret = aw20036_i2c_write(aw20036, 0x02, 0x01);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
 	usleep_range(2000, 2500);
 	//set imax
 	if(strncmp(dev_color, "BLACK", 5) == 0){
 		pr_info("%s: device color is BLACK\n", __func__);
-		aw20036_imax_cfg(aw20036, AW20036_BLACK_IMAX);
+		ret = aw20036_imax_cfg(aw20036, AW20036_BLACK_IMAX);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
 	}else{
-		aw20036_imax_cfg(aw20036, AW20036_WHITE_IMAX);
+		ret = aw20036_imax_cfg(aw20036, AW20036_WHITE_IMAX);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
 	}
-	aw20036_i2c_write_bits(aw20036, REG_GCCR, BIT_ALLON_MASK,
+	ret = aw20036_i2c_write_bits(aw20036, REG_GCCR, BIT_ALLON_MASK,
 			       BIT_GCR_ALLON_ENABLE);
-	aw20036_i2c_write(aw20036, 0x80, 0x02);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
+	ret = aw20036_i2c_write(aw20036, 0x80, 0x02);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
 	/*Solve the LED residual image problem(For example,
 	  when LED 13 is on, LED 1 will be slightly bright)*/
 	pr_info("%s handset_mode:%d\n", __func__, aw20036->handset_mode);
 	if (aw20036->handset_mode == 1) {
 		/*When handset mode, use 555Hz*/
-		aw20036_i2c_write(aw20036, 0x81, 0x57);
-		aw20036_i2c_write(aw20036, 0x82, 0x3B);
-		aw20036_i2c_write(aw20036, 0x83, 0xFF);
-		aw20036_i2c_write(aw20036, 0x84, 0x04);
-		aw20036_i2c_write(aw20036, 0x85, 0x28);
-		aw20036_i2c_write(aw20036, 0x86, 0x03);
+		ret = aw20036_i2c_write(aw20036, 0x81, 0x57);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x82, 0x3B);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x83, 0xFF);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x84, 0x04);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x85, 0x28);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x86, 0x03);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
 	} else {
 		/*When handset mode, use 9KHz*/
-		aw20036_i2c_write(aw20036, 0x81, 0x7F);
-		aw20036_i2c_write(aw20036, 0x82, 0x3B);
-		aw20036_i2c_write(aw20036, 0x83, 0xDE);
-		aw20036_i2c_write(aw20036, 0x84, 0x00);
-		aw20036_i2c_write(aw20036, 0x85, 0xBE);
-		aw20036_i2c_write(aw20036, 0x86, 0x00);
+		ret = aw20036_i2c_write(aw20036, 0x81, 0x7F);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x82, 0x3B);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x83, 0xDE);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x84, 0x00);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x85, 0xBE);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
+		ret = aw20036_i2c_write(aw20036, 0x86, 0x00);
+		if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+			return ret;
 	}
 #ifdef POWER_SAVE_MODE
-	aw20036_i2c_write(aw20036, 0x01, 0x80);
+	ret = aw20036_i2c_write(aw20036, 0x01, 0x80);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
 #else
-	aw20036_i2c_write(aw20036, 0x01, 0x00);
-	aw20036_rgbcolor_config(aw20036);
+	ret = aw20036_i2c_write(aw20036, 0x01, 0x00);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
+	ret = aw20036_rgbcolor_config(aw20036);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
 #endif
 	return 0;
 }
@@ -592,11 +640,13 @@ static int aw20036_read_chipid(struct aw20036 *aw20036)
 	unsigned char cnt = 0;
 	unsigned char reg_val = 0;
 
-	aw20036_reg_page_cfg(aw20036, AW20036_REG_PAGE0);
+	ret = aw20036_reg_page_cfg(aw20036, AW20036_REG_PAGE0);
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE) && ret < 0)
+		return ret;
 
 	while (cnt++ < AW_READ_CHIPID_RETRIES) {
 		ret = aw20036_i2c_read(aw20036, REG_CHIPID, &reg_val);
-		if (reg_val == AW20036_CHIPID) {
+		if (ret >= 0 && reg_val == AW20036_CHIPID) {
 			pr_info("This Chip is  AW20036    REG_ID: 0x%x\n",
 				reg_val);
 			return 0;
@@ -2065,6 +2115,256 @@ static struct miscdevice led_strips_dev = {
  * i2c driver
  *
  ******************************************************/
+/* One physical controller on A059. Use the same mutex for PM, mode, page +
+ * data, final close and unbind. File identity protects a later binding from
+ * a stale release. The descriptor carries no data, mmap or ioctl interface.
+ */
+static DEFINE_MUTEX(glyph_lock);
+static struct aw20036 *glyph_device;
+static struct file *glyph_file;
+static struct pid *glyph_tgid;
+static bool glyph_revoked;
+
+static void glyph_off_locked(struct aw20036 *chip)
+{
+	aw20036_hw_off(chip);
+	chip->operating_mode = 0;
+}
+
+static int glyph_open(struct inode *inode, struct file *file)
+{
+	int ret = 0;
+
+	mutex_lock(&glyph_lock);
+	if (!glyph_device || glyph_device->suspend)
+		ret = -ENODEV;
+	else if (glyph_file)
+		ret = -EBUSY;
+	else {
+		glyph_tgid = get_pid(task_tgid(current));
+		glyph_file = file;
+		glyph_revoked = false;
+	}
+	mutex_unlock(&glyph_lock);
+	return ret;
+}
+
+static int glyph_release(struct inode *inode, struct file *file)
+{
+	mutex_lock(&glyph_lock);
+	if (file == glyph_file) {
+		if (glyph_device)
+			glyph_off_locked(glyph_device);
+		glyph_file = NULL;
+		put_pid(glyph_tgid);
+		glyph_tgid = NULL;
+	}
+	mutex_unlock(&glyph_lock);
+	return 0;
+}
+
+static const struct file_operations glyph_ops = {
+	.owner = THIS_MODULE,
+	.open = glyph_open,
+	.release = glyph_release,
+};
+
+static struct miscdevice glyph_lease = {
+	.minor = MISC_DYNAMIC_MINOR,
+	.name = "aw20036_lease",
+	.fops = &glyph_ops,
+};
+
+static bool glyph_held(struct aw20036 *chip)
+{
+	return chip == glyph_device && !chip->suspend && !glyph_revoked &&
+		glyph_file && glyph_tgid == task_tgid(current);
+}
+
+/* Only full unsigned decimal frames. No padding, repeated separators or
+ * partial-strip commands. Permute once, in the driver.
+ */
+static int glyph_parse(const char *buf, size_t len, u8 *out)
+{
+	static const u8 order[ALL_CHANNEL] = {
+		18, 6, 29, 17, 5, 28, 16, 4, 27, 15, 3, 26, 14, 2, 25, 13, 1, 24, 12, 0,
+		8, 9, 21, 33, 32, 34, 10, 22, 11, 23, 35, 20, 31, 30, 19, 7
+	};
+	size_t p = 0;
+	int i;
+
+	for (i = 0; i < ALL_CHANNEL; i++) {
+		unsigned int value = 0;
+		size_t start = p;
+
+		while (p < len && buf[p] >= '0' && buf[p] <= '9') {
+			if (p - start == 3)
+				return -EINVAL;
+			value = value * 10 + buf[p++] - '0';
+		}
+		if (p == start || value > 255)
+			return -EINVAL;
+		out[order[i]] = value;
+		if (i + 1 < ALL_CHANNEL && (p == len || buf[p++] != ' '))
+			return -EINVAL;
+	}
+	return p == len ? 0 : -EINVAL;
+}
+
+static int glyph_transfer(struct aw20036 *chip, u8 *values)
+{
+	int ret = aw20036_reg_page_cfg(chip, AW20036_REG_PAGE2);
+
+	if (ret < 0)
+		return ret;
+	ret = aw20036_i2c_write_block(chip, 0, ALL_CHANNEL, values);
+	return ret == 1 ? 0 : (ret < 0 ? ret : -EIO);
+}
+
+static int glyph_enable(struct aw20036 *chip)
+{
+	u8 zeros[ALL_CHANNEL] = { 0 };
+	int ret;
+
+	if (chip->operating_mode == 1)
+		return 0;
+	aw20036_hw_reset(chip);
+	ret = aw20036_led_init(chip);
+	if (ret < 0)
+		return ret;
+	ret = aw20036_i2c_write(chip, 0x01, 0x00);
+	if (ret < 0)
+		return ret;
+	ret = aw20036_rgbcolor_config(chip);
+	if (ret != 1)
+		return ret < 0 ? ret : -EIO;
+	ret = glyph_transfer(chip, zeros);
+	if (!ret)
+		chip->operating_mode = 1;
+	return ret;
+}
+
+static ssize_t glyph_store(struct device *dev, struct device_attribute *attr,
+			   const char *buf, size_t len)
+{
+	struct led_classdev *led = dev_get_drvdata(dev);
+	struct aw20036 *chip = container_of(led, struct aw20036, cdev);
+	u8 values[ALL_CHANNEL];
+	bool mode = !strcmp(attr->attr.name, "operating_mode");
+	int ret;
+
+	if (mode ? (len != 1 || buf[0] != '1') : glyph_parse(buf, len, values))
+		return -EINVAL;
+	mutex_lock(&glyph_lock);
+	if (!glyph_held(chip)) {
+		ret = -EACCES;
+	} else {
+		if (mode)
+			ret = glyph_enable(chip);
+		else if (chip->operating_mode != 1)
+			ret = -EPIPE;
+		else
+			ret = glyph_transfer(chip, values);
+		if (ret) {
+			glyph_revoked = true;
+			glyph_off_locked(chip);
+		}
+	}
+	mutex_unlock(&glyph_lock);
+	if (ret)
+		return ret;
+	return len;
+}
+
+static struct device_attribute glyph_mode = __ATTR(operating_mode, 0200, NULL, glyph_store);
+static struct device_attribute glyph_frame = __ATTR(frame_brightness, 0200, NULL, glyph_store);
+static struct attribute *glyph_attrs[] = {
+	&glyph_mode.attr, &glyph_frame.attr, NULL,
+};
+ATTRIBUTE_GROUPS(glyph);
+
+/* Keep the existing sysfs class path. Neither standard LED brightness nor
+ * triggers can enqueue work on this exclusive controller.
+ */
+static int glyph_no_brightness(struct led_classdev *led, enum led_brightness value)
+{
+	return -EOPNOTSUPP;
+}
+
+static int glyph_probe(struct aw20036 *chip)
+{
+	int ret;
+
+	if (!gpio_is_valid(chip->reset_gpio))
+		return -EINVAL;
+	ret = devm_gpio_request_one(chip->dev, chip->reset_gpio,
+				    GPIOF_OUT_INIT_LOW, "aw20036_rst");
+	if (ret)
+		return ret;
+	aw20036_hw_reset(chip);
+	ret = aw20036_read_chipid(chip);
+	glyph_off_locked(chip);
+	if (ret)
+		return ret;
+
+	chip->cdev.name = AW20036_I2C_NAME;
+	chip->cdev.max_brightness = 255;
+	chip->cdev.brightness_set_blocking = glyph_no_brightness;
+	chip->cdev.groups = glyph_groups;
+	ret = devm_led_classdev_register(chip->dev, &chip->cdev);
+	if (ret)
+		return ret;
+	mutex_lock(&glyph_lock);
+	ret = glyph_device ? -EBUSY : 0;
+	if (!ret)
+		glyph_device = chip;
+	mutex_unlock(&glyph_lock);
+	if (ret)
+		return ret;
+	ret = misc_register(&glyph_lease);
+	if (ret) {
+		mutex_lock(&glyph_lock);
+		glyph_device = NULL;
+		mutex_unlock(&glyph_lock);
+	}
+	return ret;
+}
+
+static void glyph_quiesce(struct aw20036 *chip, bool remove)
+{
+	mutex_lock(&glyph_lock);
+	chip->suspend = 1;
+	glyph_revoked = true;
+	glyph_off_locked(chip);
+	if (remove) {
+		glyph_device = NULL;
+		glyph_file = NULL;
+		put_pid(glyph_tgid);
+		glyph_tgid = NULL;
+	}
+	mutex_unlock(&glyph_lock);
+	if (remove)
+		misc_deregister(&glyph_lease);
+}
+
+static void __maybe_unused glyph_shutdown(struct i2c_client *i2c)
+{
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE))
+		glyph_quiesce(i2c_get_clientdata(i2c), false);
+}
+
+static int glyph_resume(struct aw20036 *chip)
+{
+	char *env[] = { "ASTEROIDS_GLYPH_RESET=1", NULL };
+
+	mutex_lock(&glyph_lock);
+	chip->suspend = 0;
+	mutex_unlock(&glyph_lock);
+	/* Remain reset until a fresh lease reprograms the device. */
+	kobject_uevent_env(&chip->dev->kobj, KOBJ_CHANGE, env);
+	return 0;
+}
+
 static int aw20036_i2c_probe(struct i2c_client *i2c,
 			     const struct i2c_device_id *id)
 {
@@ -2104,6 +2404,9 @@ static int aw20036_i2c_probe(struct i2c_client *i2c,
 		aw20036->reset_gpio = -1;
 		aw20036->irq_gpio = -1;
 	}
+
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE))
+		return glyph_probe(aw20036);
 
 	if (gpio_is_valid(aw20036->reset_gpio)) {
 		ret = devm_gpio_request_one(&i2c->dev, aw20036->reset_gpio,
@@ -2231,6 +2534,11 @@ static void aw20036_i2c_remove(struct i2c_client *i2c)
 {
 	struct aw20036 *aw20036 = i2c_get_clientdata(i2c);
 
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE)) {
+		glyph_quiesce(aw20036, true);
+		return;
+	}
+
 	pr_info("%s enter\n", __func__);
 	sysfs_remove_group(&aw20036->cdev.dev->kobj, &aw20036_attribute_group);
 	led_classdev_unregister(&aw20036->cdev);
@@ -2252,6 +2560,11 @@ static void aw20036_i2c_remove(struct i2c_client *i2c)
 static int aw20036_suspend(struct device *dev)
 {
 	struct aw20036 *aw20036 = dev_get_drvdata(dev);
+
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE)) {
+		glyph_quiesce(aw20036, false);
+		return 0;
+	}
 	pr_info("%s\n", __func__);
 	if((aw20036->vip_notification !=1) && (aw20036->factory_test !=1) && (aw20036->always_on !=1)){
 		pr_info("%s goto suspend\n", __func__);
@@ -2264,6 +2577,9 @@ static int aw20036_suspend(struct device *dev)
 static int aw20036_resume(struct device *dev)
 {
 	struct aw20036 *aw20036 = dev_get_drvdata(dev);
+
+	if (IS_ENABLED(CONFIG_LEDS_AW20036_EXCLUSIVE))
+		return glyph_resume(aw20036);
 	pr_info("%s\n", __func__);
 	if(aw20036->suspend == 1){
 		pr_info("%s is suspend\n", __func__);
@@ -2307,6 +2623,9 @@ static struct i2c_driver aw20036_i2c_driver = {
 		   },
 	.probe = aw20036_i2c_probe,
 	.remove = aw20036_i2c_remove,
+#ifdef CONFIG_LEDS_AW20036_EXCLUSIVE
+	.shutdown = glyph_shutdown,
+#endif
 	.id_table = aw20036_i2c_id,
 };
 

@@ -5,3 +5,12 @@ config LEDS_AW20036
 		this option enables support for the AW20036RGB LED connected
 		through I2C. Say Y to enable support for the AW20036LED
 		light automatically.
+
+config LEDS_AW20036_EXCLUSIVE
+	bool "Exclusive A059 AW20036 owner contract"
+	depends on LEDS_AW20036
+	default n
+	help
+	  Only for the paired A059 product and owner. Require a live
+	  /dev/aw20036_lease holder for full frames. This replaces the
+	  legacy effects, debug attributes and led_strips interface.
