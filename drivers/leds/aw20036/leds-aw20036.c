@@ -2276,10 +2276,26 @@ static ssize_t glyph_store(struct device *dev, struct device_attribute *attr,
 	return len;
 }
 
+/* The color of the back cover, written once by init. A black one lets less
+ * light through, so aw20036_rgbcolor_config() drives its LEDs harder. This
+ * touches no hardware and applies when a lease next enables the controller.
+ */
+static ssize_t glyph_color_store(struct device *dev, struct device_attribute *attr,
+				 const char *buf, size_t len)
+{
+	bool black = len >= 5 && !strncasecmp(buf, "BLACK", 5);
+
+	mutex_lock(&glyph_lock);
+	strscpy(dev_color, black ? "BLACK" : "WHITE", sizeof(dev_color));
+	mutex_unlock(&glyph_lock);
+	return len;
+}
+
 static struct device_attribute glyph_mode = __ATTR(operating_mode, 0200, NULL, glyph_store);
 static struct device_attribute glyph_frame = __ATTR(frame_brightness, 0200, NULL, glyph_store);
+static struct device_attribute glyph_color = __ATTR(dev_color, 0200, NULL, glyph_color_store);
 static struct attribute *glyph_attrs[] = {
-	&glyph_mode.attr, &glyph_frame.attr, NULL,
+	&glyph_mode.attr, &glyph_frame.attr, &glyph_color.attr, NULL,
 };
 ATTRIBUTE_GROUPS(glyph);
 
